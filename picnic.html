@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Team Draw & Scratch Card</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --gold: #f59e0b;
+      --success: #22c55e;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.35);
+      margin-bottom: 24px;
+    }
+
+    h1, h2, h3 { margin-top: 0; }
+    p { color: var(--muted); line-height: 1.5; }
+
+    input, button {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      font-size: 16px;
+      margin-top: 10px;
+    }
+
+    input {
+      background: #0f172a;
+      color: var(--text);
+    }
+
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    button:hover { opacity: 0.92; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.danger { background: var(--danger); color: white; }
+
+    .scratch-wrapper {
+      position: relative;
+      width: 100%;
+      height: 220px;
+      margin: 18px 0;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid #475569;
+      user-select: none;
+    }
+
+    .result-layer {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+    }
+
+    .badge {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+
+    .captain-badge { background: rgba(245, 158, 11, 0.2); color: var(--gold); border: 1px solid var(--gold); }
+    .player-badge { background: rgba(56, 189, 248, 0.2); color: var(--accent); border: 1px solid var(--accent); }
+
+    canvas#scratchCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    .status-msg {
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid var(--success);
+      color: #86efac;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+
+    .error-msg {
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid var(--danger);
+      color: #fca5a5;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 14px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid #334155;
+    }
+
+    th { color: var(--muted); }
+
+    .hidden { display: none; }
+    .qr-box { display: flex; flex-direction: column; align-items: center; margin-top: 16px; }
+  </style>
+</head>
+<body>
+
+  <!-- USER SECTION -->
+  <div class="container" id="userSection">
+    <h1>Squad Draw</h1>
+    <p>Enter your name to unlock your one-time scratch card (55 total spots: 4 Captains &amp; 51 Players).</p>
+
+    <div id="nameForm">
+      <input type="text" id="playerName" placeholder="Enter your full name" maxlength="50" />
+      <button onclick="startDraw()">Continue to Scratch Card</button>
+    </div>
+
+    <div id="scratchArea" class="hidden">
+      <h3 id="greeting"></h3>
+      <p>Scratch the silver card below to reveal your role:</p>
+
+      <div class="scratch-wrapper">
+        <div class="result-layer" id="resultLayer">
+          <span class="badge" id="roleBadge">ROLE</span>
+          <h2 id="teamText">Team</h2>
+          <p id="subText"></p>
+        </div>
+        <canvas id="scratchCanvas"></canvas>
+      </div>
+
+      <div id="drawFeedback"></div>
+    </div>
+
+    <div id="alreadyPlayedBox" class="hidden">
+      <h3>Card Already Scratched on This Device</h3>
+      <p id="savedResultSummary"></p>
+    </div>
+  </div>
+
+  <!-- ADMIN SECTION -->
+  <div class="container" id="adminSection">
+    <h2>Admin Dashboard (Private)</h2>
+    <p>Enter admin password to view live results and generate a QR code for this page.</p>
+
+    <div id="adminLogin">
+      <input type="password" id="adminPass" placeholder="Enter admin password (default: admin123)" />
+      <button class="secondary" onclick="loginAdmin()">Unlock Admin Panel</button>
+    </div>
+
+    <div id="adminPanel" class="hidden">
+      <div id="statsSummary" class="status-msg"></div>
+
+      <div class="qr-box">
+        <h3>QR Code for Players</h3>
+        <img id="qrImage" alt="QR Code" width="180" height="180" style="border-radius: 10px; background: white; padding: 8px;" />
+        <small id="pageUrlText" style="color: var(--muted); margin-top: 8px; word-break: break-all;"></small>
+      </div>
+
+      <h3 style="margin-top: 20px;">Live Assignments</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Name</th>
+            <th>Role</th>
+            <th>Team</th>
+          </tr>
+        </thead>
+        <tbody id="assignmentsBody"></tbody>
+      </table>
+
+      <button class="danger" style="margin-top: 18px;" onclick="resetAllData()">Reset Pool (55 Slots)</button>
+    </div>
+  </div>
+
+  <script>
+    // CHANGE THIS PASSWORD BEFORE DEPLOYING
+    const ADMIN_PASSWORD = "change-me-123";
+
+    const STORAGE_KEYS = {
+      POOL: "squad_draw_pool_v1",
+      ASSIGNMENTS: "squad_draw_assignments_v1",
+      DEVICE_LOCK: "squad_draw_device_locked_v1"
+    };
+
+    const channel = new BroadcastChannel("squad_draw_live_channel");
+    channel.onmessage = () => {
+      if (!document.getElementById("adminPanel").classList.contains("hidden")) {
+        renderAdminDashboard();
+      }
+    };
+
+    function createInitialPool() {
+      const teams = ["Team A", "Team B", "Team C", "Team D"];
+      const pool = [];
+
+      // 4 Captains (1 per team)
+      teams.forEach((team) => {
+        pool.push({ role: "Captain", team });
+      });
+
+      // 51 Players distributed across the 4 teams (13, 13, 13, 12 = 51)
+      for (let i = 0; i < 51; i++) {
+        const team = teams[i % teams.length];
+        pool.push({ role: "Player", team });
+      }
+
+      // Fisher-Yates shuffle
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      return pool;
+    }
+
+    function getPool() {
+      const raw = localStorage.getItem(STORAGE_KEYS.POOL);
+      if (!raw) {
+        const fresh = createInitialPool();
+        localStorage.setItem(STORAGE_KEYS.POOL, JSON.stringify(fresh));
+        return fresh;
+      }
+      return JSON.parse(raw);
+    }
+
+    function getAssignments() {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.ASSIGNMENTS) || "[]");
+    }
+
+    function checkDeviceLock() {
+      const lockedData = localStorage.getItem(STORAGE_KEYS.DEVICE_LOCK);
+      if (lockedData) {
+        const parsed = JSON.parse(lockedData);
+        document.getElementById("nameForm").classList.add("hidden");
+        document.getElementById("scratchArea").classList.add("hidden");
+        document.getElementById("alreadyPlayedBox").classList.remove("hidden");
+        document.getElementById("savedResultSummary").textContent =
+          `Name: ${parsed.name} — Assigned: ${parsed.team} (${parsed.role}). Only one scratch is allowed per device.`;
+        return true;
+      }
+      return false;
+    }
+
+    function startDraw() {
+      if (checkDeviceLock()) return;
+
+      const nameInput = document.getElementById("playerName");
+      const name = nameInput.value.trim();
+      const feedback = document.getElementById("drawFeedback");
+      feedback.innerHTML = "";
+
+      if (!name) {
+        feedback.innerHTML = `<div class="error-msg">Please enter your name first.</div>`;
+        return;
+      }
+
+      const pool = getPool();
+      if (pool.length === 0) {
+        feedback.innerHTML = `<div class="error-msg">All 55 slots have already been claimed.</div>`;
+        return;
+      }
+
+      // Pop one slot randomly
+      const assignedSlot = pool.pop();
+      localStorage.setItem(STORAGE_KEYS.POOL, JSON.stringify(pool));
+
+      const record = {
+        name,
+        role: assignedSlot.role,
+        team: assignedSlot.team,
+        timestamp: new Date().toLocaleTimeString()
+      };
+
+      const assignments = getAssignments();
+      assignments.push(record);
+      localStorage.setItem(STORAGE_KEYS.ASSIGNMENTS, JSON.stringify(assignments));
+
+      // Lock this device immediately
+      localStorage.setItem(STORAGE_KEYS.DEVICE_LOCK, JSON.stringify(record));
+      channel.postMessage({ type: "UPDATE" });
+
+      // Prepare scratch reveal
+      const badge = document.getElementById("roleBadge");
+      const teamText = document.getElementById("teamText");
+      const subText = document.getElementById("subText");
+
+      badge.textContent = record.role;
+      badge.className = "badge " + (record.role === "Captain" ? "captain-badge" : "player-badge");
+      teamText.textContent = `${record.team} ${record.role}`;
+      subText.textContent = record.role === "Captain"
+        ? "You have been selected as a team captain!"
+        : "You have been assigned to your squad.";
+
+      document.getElementById("nameForm").classList.add("hidden");
+      document.getElementById("scratchArea").classList.remove("hidden");
+      document.getElementById("greeting").textContent = `Good luck, ${name}!`;
+
+      initScratchCanvas();
+    }
+
+    function initScratchCanvas() {
+      const canvas = document.getElementById("scratchCanvas");
+      const ctx = canvas.getContext("2d");
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 20px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SCRATCH HERE TO REVEAL", canvas.width / 2, canvas.height / 2 + 6);
+
+      let isDrawing = false;
+
+      function getPos(e) {
+        const bounds = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: clientX - bounds.left,
+          y: clientY - bounds.top
+        };
+      }
+
+      function scratch(e) {
+        if (!isDrawing) return;
+        e.preventDefault();
+        const { x, y } = getPos(e);
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.beginPath();
+        ctx.arc(x, y, 26, 0, Math.PI * 2);
+        ctx.fill();
+        checkScratchProgress();
+      }
+
+      function checkScratchProgress() {
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let cleared = 0;
+        for (let i = 3; i < pixels.length; i += 4) {
+          if (pixels[i] === 0) cleared++;
+        }
+        const ratio = cleared / (pixels.length / 4);
+        if (ratio > 0.45) {
+          canvas.style.transition = "opacity 0.4s ease";
+          canvas.style.opacity = "0";
+          setTimeout(() => canvas.remove(), 400);
+        }
+      }
+
+      canvas.addEventListener("mousedown", () => (isDrawing = true));
+      canvas.addEventListener("mouseup", () => (isDrawing = false));
+      canvas.addEventListener("mouseleave", () => (isDrawing = false));
+      canvas.addEventListener("mousemove", scratch);
+
+      canvas.addEventListener("touchstart", () => (isDrawing = true), { passive: false });
+      canvas.addEventListener("touchend", () => (isDrawing = false));
+      canvas.addEventListener("touchmove", scratch, { passive: false });
+    }
+
+    function loginAdmin() {
+      const pass = document.getElementById("adminPass").value;
+      if (pass !== ADMIN_PASSWORD) {
+        alert("Incorrect admin password.");
+        return;
+      }
+      document.getElementById("adminLogin").classList.add("hidden");
+      document.getElementById("adminPanel").classList.remove("hidden");
+
+      const currentUrl = window.location.href;
+      document.getElementById("pageUrlText").textContent = currentUrl;
+      document.getElementById("qrImage").src =
+        `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(currentUrl)}`;
+
+      renderAdminDashboard();
+    }
+
+    function renderAdminDashboard() {
+      const assignments = getAssignments();
+      const remainingPool = getPool();
+      const captainsCount = assignments.filter((a) => a.role === "Captain").length;
+      const playersCount = assignments.filter((a) => a.role === "Player").length;
+
+      document.getElementById("statsSummary").textContent =
+        `Claimed: ${assignments.length}/55 | Captains Drawn: ${captainsCount}/4 | Players Drawn: ${playersCount}/51 | Remaining Slots: ${remainingPool.length}`;
+
+      const tbody = document.getElementById("assignmentsBody");
+      tbody.innerHTML = "";
+
+      assignments.forEach((item, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td>${escapeHtml(item.name)}</td>
+          <td>${item.role}</td>
+          <td>${item.team}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function resetAllData() {
+      if (!confirm("Reset all 55 slots and clear current assignments?")) return;
+      localStorage.removeItem(STORAGE_KEYS.POOL);
+      localStorage.removeItem(STORAGE_KEYS.ASSIGNMENTS);
+      localStorage.removeItem(STORAGE_KEYS.DEVICE_LOCK);
+      getPool();
+      renderAdminDashboard();
+      alert("Pool reset to 4 Captains and 51 Players.");
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    // Initialize pool and check device lock on load
+    getPool();
+    checkDeviceLock();
+  </script>
+</body>
+</html>
